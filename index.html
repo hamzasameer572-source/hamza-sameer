@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Mera Workstation</title>
+<meta name="claude:search" content="A mixed-reality style workstation for Android phones. It shows your rear camera live and floats draggable, resizable glass windows on top: a YouTube player, a markets chart, a clock and a notes pad. Similar to a headset virtual workstation, but on a phone.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--glass:rgba(20,22,28,.62);--edge:rgba(255,255,255,.22);--tx:#f4f6fa;--mut:#a9b1c0;--acc:#4de0d0;--up:#3ddc84;--dn:#ff6b6b;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-theme="dark"]{--glass:rgba(20,22,28,.62)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--glass:rgba(20,22,28,.62)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#0b0d12;color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;touch-action:none}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:linear-gradient(160deg,#1b2433,#0b0d12)}
+#start{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;text-align:center;background:rgba(8,10,14,.82)}
+#start h1{margin:0;font-size:24px}#start p{margin:0;color:var(--mut);max-width:320px;line-height:1.45;font-size:15px}
+button{font:inherit;color:var(--tx);cursor:pointer}
+.big{background:var(--acc);color:#04201d;border:0;border-radius:14px;padding:14px 22px;font-weight:700;font-size:16px}
+.ghost{background:transparent;border:1px solid var(--edge);border-radius:12px;padding:10px 16px;color:var(--mut);font-size:14px}
+#dock{position:fixed;right:10px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:40;display:flex;flex-direction:column;gap:8px}
+.dbtn{width:46px;height:46px;border-radius:50%;background:var(--glass);border:1px solid var(--edge);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:20px;display:grid;place-items:center;padding:0}
+.dbtn.on{outline:2px solid var(--acc)}
+.win{position:fixed;z-index:10;background:var(--glass);border:1px solid var(--edge);border-radius:18px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 10px 40px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden;min-width:150px;min-height:110px}
+.win.hide{display:none}
+.bar{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 12px;font-size:13px;color:var(--mut);cursor:grab;touch-action:none;user-select:none}
+.bar b{flex:1;font-weight:600;color:var(--tx)}
+.bar button{width:30px;height:30px;border-radius:50%;border:1px solid var(--edge);background:rgba(255,255,255,.08);font-size:16px;line-height:1;padding:0}
+.body{flex:1;position:relative;min-height:0;touch-action:auto}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#clk{display:grid;place-items:center;height:100%;text-align:center}
+#clk .t{font-size:42px;font-weight:700;letter-spacing:1px}#clk .d{color:var(--mut);font-size:14px;margin-top:4px}
+textarea{position:absolute;inset:0;width:100%;height:100%;background:transparent;border:0;color:var(--tx);font:inherit;font-size:15px;padding:10px;resize:none;outline:none}
+.urlrow{display:flex;gap:6px;padding:0 8px 8px}.urlrow input{flex:1;min-width:0;background:rgba(255,255,255,.1);border:1px solid var(--edge);border-radius:10px;color:var(--tx);padding:8px;font-size:13px}
+.urlrow button{border:1px solid var(--edge);background:rgba(255,255,255,.1);border-radius:10px;padding:0 12px}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);z-index:60;background:var(--glass);border:1px solid var(--edge);border-radius:12px;padding:9px 14px;font-size:13px;display:none;max-width:90%;text-align:center}
+</style>
+</head>
+<body>
+<video id="cam" autoplay playsinline muted></video>
+
+<div id="start">
+  <h1>Mera Workstation</h1>
+  <p>Camera ke upar floating windows: YouTube, markets, clock aur notes. Window ko titlebar se kheencho, +/− se bada-chhota karo.</p>
+  <button class="big" id="go">Camera ke saath shuru karo</button>
+  <button class="ghost" id="nocam">Bina camera ke chalao</button>
+</div>
+
+<div id="dock">
+  <button class="dbtn on" data-w="w-yt" title="YouTube">▶</button>
+  <button class="dbtn on" data-w="w-mk" title="Markets">📈</button>
+  <button class="dbtn on" data-w="w-ck" title="Clock">🕒</button>
+  <button class="dbtn" data-w="w-nt" title="Notes">📝</button>
+  <button class="dbtn" id="reset" title="Layout reset">⟲</button>
+</div>
+
+<section class="win" id="w-yt" style="left:10px;top:70px;width:330px;height:260px">
+  <div class="bar"><b>YouTube</b><button data-z="-1">−</button><button data-z="1">+</button></div>
+  <div class="body"><iframe id="yt" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube.com/embed/aqz-KE-bpKQ?playsinline=1"></iframe></div>
+  <div class="urlrow"><input id="yurl" placeholder="YouTube link yahan paste karo"><button id="ygo">Play</button></div>
+</section>
+
+<section class="win" id="w-mk" style="left:10px;top:360px;width:330px;height:230px">
+  <div class="bar"><b>Markets <span style="font-weight:400;color:var(--mut)">(demo data)</span></b><button data-z="-1">−</button><button data-z="1">+</button></div>
+  <div class="body"><canvas id="chart"></canvas></div>
+</section>
+
+<section class="win" id="w-ck" style="left:150px;top:620px;width:200px;height:130px">
+  <div class="bar"><b>Clock</b><button data-z="-1">−</button><button data-z="1">+</button></div>
+  <div class="body"><div id="clk"><div><div class="t" id="ct">--:--</div><div class="d" id="cd"></div></div></div></div>
+</section>
+
+<section class="win hide" id="w-nt" style="left:40px;top:200px;width:280px;height:220px">
+  <div class="bar"><b>Notes</b><button data-z="-1">−</button><button data-z="1">+</button></div>
+  <div class="body"><textarea id="note" placeholder="Yahan likho…"></textarea></div>
+</section>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+var $=function(s){return document.querySelector(s)},$$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s))};
+var KEY="ws-layout-v1",toastEl=$("#toast");
+function toast(m){toastEl.textContent=m;toastEl.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(function(){toastEl.style.display="none"},3500)}
+function store(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function load(k){try{return localStorage.getItem(k)}catch(e){return null}}
+
+/* camera */
+function startCam(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast("Is browser me camera nahi chal raha. Chrome me kholo.");return}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false})
+    .then(function(s){$("#cam").srcObject=s})
+    .catch(function(){toast("Camera ki permission nahi mili. Bina camera ke chal raha hai.")});
+}
+$("#go").onclick=function(){$("#start").style.display="none";startCam()};
+$("#nocam").onclick=function(){$("#start").style.display="none"};
+
+/* windows: drag, zoom, front */
+var zTop=10,wins=$$(".win");
+function saveLayout(){
+  var o={};wins.forEach(function(w){o[w.id]={l:w.style.left,t:w.style.top,w:w.style.width,h:w.style.height,hide:w.classList.contains("hide")}});
+  store(KEY,JSON.stringify(o));
+}
+function restore(){
+  var raw=load(KEY);if(!raw)return;
+  try{var o=JSON.parse(raw);wins.forEach(function(w){var s=o[w.id];if(!s)return;
+    w.style.left=s.l;w.style.top=s.t;w.style.width=s.w;w.style.height=s.h;w.classList.toggle("hide",!!s.hide)});}catch(e){}
+  syncDock();
+}
+function syncDock(){$$(".dbtn[data-w]").forEach(function(b){b.classList.toggle("on",!$("#"+b.dataset.w).classList.contains("hide"))})}
+wins.forEach(function(w){
+  var bar=w.querySelector(".bar"),sx,sy,ox,oy,drag=false;
+  w.addEventListener("pointerdown",function(){w.style.zIndex=++zTop});
+  bar.addEventListener("pointerdown",function(e){if(e.target.tagName==="BUTTON")return;
+    drag=true;sx=e.clientX;sy=e.clientY;ox=w.offsetLeft;oy=w.offsetTop;bar.setPointerCapture(e.pointerId);bar.style.cursor="grabbing"});
+  bar.addEventListener("pointermove",function(e){if(!drag)return;
+    var nx=ox+e.clientX-sx,ny=oy+e.clientY-sy;
+    w.style.left=Math.max(-w.offsetWidth+60,Math.min(innerWidth-60,nx))+"px";
+    w.style.top=Math.max(0,Math.min(innerHeight-40,ny))+"px"});
+  function end(){if(drag){drag=false;bar.style.cursor="grab";saveLayout()}}
+  bar.addEventListener("pointerup",end);bar.addEventListener("pointercancel",end);
+  $$("#"+w.id+" [data-z]").forEach(function(b){b.onclick=function(){
+    var f=b.dataset.z>0?1.2:1/1.2,nw=Math.max(150,Math.min(innerWidth-8,w.offsetWidth*f)),nh=Math.max(110,Math.min(innerHeight-8,w.offsetHeight*f));
+    w.style.width=nw+"px";w.style.height=nh+"px";drawChart();saveLayout()}});
+});
+$$(".dbtn[data-w]").forEach(function(b){b.onclick=function(){
+  var w=$("#"+b.dataset.w);w.classList.toggle("hide");w.style.zIndex=++zTop;syncDock();drawChart();saveLayout()}});
+$("#reset").onclick=function(){store(KEY,"");location.reload()};
+
+/* youtube */
+function ytId(u){var m=u.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);return m?m[1]:null}
+$("#ygo").onclick=function(){var id=ytId($("#yurl").value.trim());
+  if(!id){toast("Sahi YouTube link daalo.");return}
+  $("#yt").src="https://www.youtube.com/embed/"+id+"?playsinline=1&autoplay=1"};
+
+/* clock */
+function tick(){var d=new Date();
+  $("#ct").textContent=d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+  $("#cd").textContent=d.toLocaleDateString([], {weekday:"long",day:"numeric",month:"short"})}
+tick();setInterval(tick,15000);
+
+/* notes */
+var nt=$("#note");nt.value=load("ws-note")||"";nt.addEventListener("input",function(){store("ws-note",nt.value)});
+
+/* demo candlestick chart (random walk, not real prices) */
+var cv=$("#chart"),cx=cv.getContext("2d"),candles=[],p=100;
+for(var i=0;i<60;i++){var o=p,c=o+(Math.random()-.48)*3;candles.push({o:o,c:c,h:Math.max(o,c)+Math.random()*1.5,l:Math.min(o,c)-Math.random()*1.5});p=c}
+function drawChart(){
+  var r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;if(!r.width)return;
+  cv.width=r.width*dpr;cv.height=r.height*dpr;cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,r.width,r.height);
+  var hi=-1e9,lo=1e9;candles.forEach(function(k){hi=Math.max(hi,k.h);lo=Math.min(lo,k.l)});
+  var pad=10,W=r.width-pad*2,H=r.height-pad*2,cw=W/candles.length;
+  function Y(v){return pad+(hi-v)/(hi-lo)*H}
+  cx.strokeStyle="rgba(255,255,255,.08)";cx.lineWidth=1;
+  for(var g=1;g<4;g++){cx.beginPath();cx.moveTo(pad,pad+H*g/4);cx.lineTo(pad+W,pad+H*g/4);cx.stroke()}
+  candles.forEach(function(k,i){var x=pad+i*cw+cw/2,up=k.c>=k.o;cx.strokeStyle=cx.fillStyle=up?"#3ddc84":"#ff6b6b";
+    cx.beginPath();cx.moveTo(x,Y(k.h));cx.lineTo(x,Y(k.l));cx.stroke();
+    var top=Y(Math.max(k.o,k.c)),bh=Math.max(1.5,Math.abs(Y(k.o)-Y(k.c)));cx.fillRect(x-cw*.35,top,cw*.7,bh)});
+}
+setInterval(function(){var l=candles[candles.length-1],o=l.c,c=o+(Math.random()-.48)*3;
+  candles.push({o:o,c:c,h:Math.max(o,c)+Math.random()*1.5,l:Math.min(o,c)-Math.random()*1.5});candles.shift();drawChart()},2500);
+addEventListener("resize",drawChart);
+
+restore();drawChart();
+})();
+</script>
+</body>
+</html>
